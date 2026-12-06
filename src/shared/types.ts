@@ -130,6 +130,7 @@ export interface PendingItem {
 export interface ScanResult {
   root: string
   missing?: boolean // folder tidak ditemukan / tidak bisa dibaca
+  created?: boolean // folder belum ada lalu dibuat otomatis saat pemindaian
   library: LibraryItem[]
   pending: PendingItem[]
   missingIcon: LibraryItem[]

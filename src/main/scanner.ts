@@ -1,5 +1,5 @@
 import { existsSync } from 'fs'
-import { readdir, stat } from 'fs/promises'
+import { mkdir, readdir, stat } from 'fs/promises'
 import { join } from 'path'
 import { isIgnoredName } from '../core/ignore'
 import { buildParsedFolder, isCanonicalName, VIDEO_EXT, type RawFile } from '../core/parser'
@@ -44,10 +44,19 @@ export async function scanRoot(root: string): Promise<ScanResult> {
   const library: LibraryItem[] = []
   const pending: PendingItem[] = []
   let entries
+  let created = false
   try {
     entries = await readdir(root, { withFileTypes: true })
-  } catch {
-    return { root, missing: true, library, pending, missingIcon: [] }
+  } catch (err) {
+    // Folder belum ada: buat otomatis. Drive yang tidak terpasang gagal di sini dan tetap dianggap hilang.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') return { root, missing: true, library, pending, missingIcon: [] }
+    try {
+      await mkdir(root, { recursive: true })
+      entries = await readdir(root, { withFileTypes: true })
+      created = true
+    } catch {
+      return { root, missing: true, library, pending, missingIcon: [] }
+    }
   }
 
   for (const e of entries) {
@@ -76,5 +85,5 @@ export async function scanRoot(root: string): Promise<ScanResult> {
   }
   library.sort((a, b) => a.name.localeCompare(b.name))
   pending.sort((a, b) => a.name.localeCompare(b.name))
-  return { root, library, pending, missingIcon: library.filter((l) => !l.hasIcon) }
+  return { root, created, library, pending, missingIcon: library.filter((l) => !l.hasIcon) }
 }

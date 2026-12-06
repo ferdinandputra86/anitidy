@@ -41,7 +41,9 @@ export function AppProvider({ children }: { children: ReactNode }): React.JSX.El
   const refresh = useCallback(async () => {
     setScanning(true)
     try {
-      setScan(await window.api.scan())
+      const result = await window.api.scan()
+      setScan(result)
+      if (result.created) toast.success('Folder belum ada, dibuat otomatis', { description: result.root })
     } catch (e) {
       toast.error('Gagal memindai folder', { description: e instanceof Error ? e.message : String(e) })
     } finally {
