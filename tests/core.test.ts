@@ -168,7 +168,13 @@ describe('kasus nyata dari G:\\Anime', () => {
     const f = folderOf('[Kusonime] Fool Night 1080p', eps((n) => `[Kusonime] Fool Night - ${p2(n)}.mkv`, 3), { junk: ['Bantu Bayar Server.url'] })
     const m = media({ id: 80, romaji: 'Fool Night', year: 2026, format: 'ONA', episodes: 12 })
     const taken = join(ROOT, 'Fool Night (2026)')
-    const plan = planRename(f, m, { deleteJunk: true, titlePref: 'auto' }, (p) => p === taken)
+    // folder judul yang sudah ada digabung, bukan konflik
+    const merged = planRename(f, m, { deleteJunk: true, titlePref: 'auto' }, (p) => p === taken)
+    expect(merged.conflicts).toEqual([])
+    expect(merged.ops.some((o) => o.type === 'rename-dir')).toBe(false)
+    // konflik hanya bila file tujuannya sudah ada
+    const clash = join(taken, 'Season 01', 'Fool Night - S01E01.mkv')
+    const plan = planRename(f, m, { deleteJunk: true, titlePref: 'auto' }, (p) => p === taken || p === clash)
     expect(plan.conflicts[0]).toMatch(/sudah ada/)
     expect(plan.ops.at(-1)).toMatchObject({ type: 'trash' })
   })

@@ -44,8 +44,10 @@ export function planRename(
   const targets = new Map<string, string>() // to(lower) -> from
 
   const sameDir = lower(folder.path) === lower(destDir)
-  const renamedDir = !folder.isLooseFile && !sameDir
-  if (renamedDir && exists(destDir)) conflicts.push(`Folder tujuan sudah ada: ${dirName}`)
+  // Folder judul sudah ada (misalnya batch kedua dari serial yang sama): isi digabung ke sana, bukan ditolak.
+  const merge = !folder.isLooseFile && !sameDir && exists(destDir)
+  const renamedDir = !folder.isLooseFile && !sameDir && !merge
+  if (merge) tree.push({ from: `${folder.name}\\`, to: `${dirName}\\ (digabung ke folder yang sudah ada)`, kind: 'dir' })
   if (folder.isLooseFile) {
     // File lepas boleh masuk ke folder judul yang sudah ada (episode susulan); tabrakan nama file tetap diperiksa di bawah.
     const n = folder.files.length
@@ -67,15 +69,16 @@ export function planRename(
   const nced = folder.files.filter((f) => f.kind === 'nced').length
   const ncop = folder.files.filter((f) => f.kind === 'ncop').length
 
+  // NCOP/NCED diberi nomor bila ada lebih dari satu, atau bila nomornya bukan 1 (batch kedua tidak menimpa batch pertama).
+  const numbered = (count: number, f: ParsedFile): string => (f.episode && (count > 1 || f.episode > 1) ? ' ' + pad(f.episode, 2) : '')
+
   const targetName = (f: ParsedFile): { to: string; kind: TreeRow['kind'] } => {
     const ext = fileExt(f.name)
     if (folder.movieLike && f.kind === 'movie') return { to: join(destDir, `${dirName}${ext}`), kind: 'video' }
     if (f.kind === 'episode' && f.episode !== undefined)
       return { to: join(destDir, 'Season 01', `${title} - S01E${pad(f.episode, epWidth)}${ext}`), kind: 'video' }
-    if (f.kind === 'nced')
-      return { to: join(destDir, 'Other', `${title} NCED${nced > 1 && f.episode ? ' ' + pad(f.episode, 2) : ''}${ext}`), kind: 'extra' }
-    if (f.kind === 'ncop')
-      return { to: join(destDir, 'Other', `${title} NCOP${ncop > 1 && f.episode ? ' ' + pad(f.episode, 2) : ''}${ext}`), kind: 'extra' }
+    if (f.kind === 'nced') return { to: join(destDir, 'Other', `${title} NCED${numbered(nced, f)}${ext}`), kind: 'extra' }
+    if (f.kind === 'ncop') return { to: join(destDir, 'Other', `${title} NCOP${numbered(ncop, f)}${ext}`), kind: 'extra' }
     // movie-kind di folder multi-file: simpan sebagai extra agar tidak hilang
     return { to: join(destDir, 'Other', `${sanitizeName(f.stem || f.name.replace(/\.[^.]+$/, ''))}${ext}`), kind: 'extra' }
   }
