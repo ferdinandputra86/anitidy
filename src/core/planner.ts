@@ -45,12 +45,12 @@ export function planRename(
 
   const sameDir = lower(folder.path) === lower(destDir)
   const renamedDir = !folder.isLooseFile && !sameDir
-  if (folder.isLooseFile || renamedDir) {
-    if (exists(destDir)) conflicts.push(`Folder tujuan sudah ada: ${dirName}`)
-  }
+  if (renamedDir && exists(destDir)) conflicts.push(`Folder tujuan sudah ada: ${dirName}`)
   if (folder.isLooseFile) {
-    ops.push({ type: 'mkdir', to: destDir })
-    tree.push({ from: basename(folder.path), to: `${dirName}\\`, kind: 'dir' })
+    // File lepas boleh masuk ke folder judul yang sudah ada (episode susulan); tabrakan nama file tetap diperiksa di bawah.
+    const n = folder.files.length
+    if (!exists(destDir)) ops.push({ type: 'mkdir', to: destDir })
+    tree.push({ from: n === 1 ? folder.files[0].name : `${n} file lepas`, to: `${dirName}\\`, kind: 'dir' })
   } else if (renamedDir) {
     ops.push({ type: 'rename-dir', from: folder.path, to: destDir })
     tree.push({ from: `${folder.name}\\`, to: `${dirName}\\`, kind: 'dir' })

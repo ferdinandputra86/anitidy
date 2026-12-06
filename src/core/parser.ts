@@ -1,4 +1,4 @@
-import { basename, extname } from 'path'
+import { basename, extname, join } from 'path'
 import { normalize } from '../shared/text'
 import type { ParsedFile, ParsedFolder } from '../shared/types'
 
@@ -49,6 +49,24 @@ export function parseFileName(fileName: string): FileParse {
   }
   return { kind: 'movie', stem: cleanTitle(bare) }
 }
+
+/**
+ * File video lepas di root dikelompokkan per judul (satu seri = satu item).
+ * Item kelompok memakai path virtual `<root>\*group* <judul>`; tanda `*` tidak boleh ada di nama
+ * file Windows, jadi tidak pernah bentrok dengan file atau folder sungguhan.
+ */
+const GROUP_PREFIX = '*group* '
+
+/** Nama kelompok sebuah file lepas: judul bersih tanpa nomor episode dan tag rilis. */
+export function looseGroupName(fileName: string): string {
+  const base = fileName.replace(VIDEO_EXT, '')
+  return parseFileName(fileName).stem || cleanTitle(base) || base
+}
+
+export const looseGroupKey = (fileName: string): string => normalize(looseGroupName(fileName))
+export const groupPath = (root: string, name: string): string => join(root, GROUP_PREFIX + name)
+export const isGroupPath = (p: string): boolean => basename(p).startsWith(GROUP_PREFIX)
+export const groupName = (p: string): string => basename(p).slice(GROUP_PREFIX.length)
 
 export interface RawFile {
   name: string

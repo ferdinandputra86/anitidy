@@ -20,6 +20,8 @@ const cases: Case[] = [
   { folder: '[Kusonime] Malam yang Bodoh 1080p', files: eps((n) => `[Kusonime] Fool Night - ${p2(n)}.mkv`, 12), expectDir: 'Fool Night (2026)', expectAuto: true },
   { folder: '[Kusonime] Kucing Ngundut 1080p', files: eps((n) => `[Kusonime] Yani Neko - ${p2(n)} [1080p].mkv`, 12), expectDir: 'Yani Neko (2026)', expectAuto: true },
   { folder: '[Kusonime] Neng Vampir ingin Kebulan 1080p', files: eps((n) => `[Kusonime] Nosferatu ${p2(n)} [1080p].mkv`, 12), expectDir: 'Tsuki to Laika to Nosferatu (2021)', expectAuto: true },
+  // file lepas di root: satu kelompok berisi 12 episode + NCOP + NCED (path kelompok dibuat oleh scanner)
+  { folder: 'Ao Ashi', files: [...eps((n) => `[Kusonime] Ao Ashi BD - ${p2(n)}.mkv`, 12), '[Kusonime] Ao Ashi NCED BD - 01.mkv', '[Kusonime] Ao Ashi NCOP BD - 01.mkv'], expectDir: 'Aoashi (2022)', expectAuto: true },
   { folder: '[Kusonime] Manusia Gergaji Reze Arc [1920×800]v2', files: ['[Kusonime] Chainsaw Man Movie Reze-hen [1920×800] [B597F142].mkv'], expectDir: 'Chainsaw Man - The Movie Reze Arc (2025)', expectAuto: true }
 ]
 
