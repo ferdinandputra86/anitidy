@@ -1,0 +1,14 @@
+appId: id.animerename.app
+productName: AnimeRename
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**/*
+  - package.json
+  - build/icon.png
+win:
+  icon: build/icon.ico
+  target:
+    - portable
+  artifactName: ${productName}-${version}-portable.${ext}

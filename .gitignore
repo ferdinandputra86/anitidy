@@ -1,0 +1,9 @@
+node_modules
+out
+dist
+*.log
+# folder icon applied locally to this directory
+/folder.ico
+/desktop.ini
+Thumbs.db
+build/folder-preview.png
