@@ -103,6 +103,7 @@ pub enum OpType {
 pub struct Op {
     #[serde(rename = "type")]
     pub kind: OpType,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
     pub to: String,
 }
@@ -134,6 +135,90 @@ pub struct TreeRow {
     pub from: String,
     pub to: String,
     pub kind: RowKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    Dark,
+    Light,
+    System,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    /// folder library yang sedang aktif
+    pub root: String,
+    /// semua folder library yang tersimpan
+    pub roots: Vec<String>,
+    pub watch: bool,
+    pub delete_junk: bool,
+    pub poster: bool,
+    pub title_pref: TitlePref,
+    pub theme: Theme,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            root: r"G:\Anime".into(),
+            roots: vec![r"G:\Anime".into()],
+            watch: true,
+            delete_junk: false,
+            poster: true,
+            title_pref: TitlePref::Auto,
+            theme: Theme::Dark,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    pub id: String,
+    /// milidetik sejak epoch (sama dengan Date.now() versi Electron)
+    pub ts: u64,
+    pub title: String,
+    #[serde(rename = "destDir")]
+    pub dest_dir: String,
+    pub ops: Vec<Op>,
+    pub undone: bool,
+    pub poster: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LibraryKind {
+    Series,
+    Movie,
+}
+
+#[derive(Clone, Debug)]
+pub struct LibraryItem {
+    pub name: String,
+    pub path: String,
+    pub episodes: usize,
+    pub has_icon: bool,
+    pub has_poster: bool,
+    pub kind: LibraryKind,
+}
+
+#[derive(Clone, Debug)]
+pub struct PendingItem {
+    pub name: String,
+    pub path: String,
+    pub files: usize,
+    pub is_loose_file: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ScanResult {
+    pub root: String,
+    /// folder tidak ditemukan / tidak bisa dibaca
+    pub missing: bool,
+    /// folder belum ada lalu dibuat otomatis saat pemindaian
+    pub created: bool,
+    pub library: Vec<LibraryItem>,
+    pub pending: Vec<PendingItem>,
 }
 
 #[derive(Clone, Debug)]
