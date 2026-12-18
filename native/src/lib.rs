@@ -4,9 +4,13 @@
 pub mod executor;
 pub mod ignore;
 pub mod matcher;
+pub mod net;
 pub mod parser;
 pub mod planner;
+pub mod posters;
 pub mod scanner;
+pub mod service;
 pub mod store;
 pub mod text;
 pub mod types;
+pub mod watcher;
