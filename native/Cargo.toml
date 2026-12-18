@@ -1,0 +1,43 @@
+[package]
+name = "anitidy"
+version = "1.0.0"
+edition = "2021"
+description = "Tidy anime libraries for Plex (native Rust + Slint port)"
+build = "build.rs"
+
+[lib]
+name = "anitidy"
+path = "src/lib.rs"
+
+[[bin]]
+name = "AnimeRename"
+path = "src/main.rs"
+
+[dependencies]
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-normalization = "0.1"
+trash = "5"
+ureq = { version = "2", default-features = false, features = ["json", "native-tls"] }
+native-tls = "0.2"
+notify = { version = "6", default-features = false, features = ["macos_fsevent"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_Security"] }
+slint = { version = "1", default-features = false, features = ["std", "backend-winit", "renderer-software", "software-renderer-systemfonts", "compat-1-2"] }
+rfd = { version = "0.15", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[build-dependencies]
+slint-build = "1"
+winresource = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -123,3 +123,23 @@ The app and folder icons are generated from SVG by `scripts/make-icon.cjs` (`npx
 ## Not included
 
 Merging sequels into one show as extra seasons (every AniList entry is treated as its own series), the Plex API, and non-Windows folder icons.
+
+---
+
+## Native build (Rust + Slint) — `native/`
+
+A full rewrite of the app in Rust with a native [Slint](https://slint.dev) UI lives in [`native/`](native). The look and every feature are the same as the Electron version (scan, AniList matching, Plex rename plan with merge into existing folders, undo, posters and folder icons, watch mode, multiple library folders, `Ctrl+K` palette). It reads the same `%APPDATA%\AnimeRename` settings, aliases and history files.
+
+| | Electron | Rust + Slint |
+| --- | --- | --- |
+| Executable | 114 MB | 10 MB |
+| Idle memory (4 processes vs 1) | ~420 MB working set / ~300 MB private | ~45 MB working set / ~21 MB private |
+| Folder icon registration | PowerShell script | `SHGetSetFolderCustomSettings` called directly |
+
+```powershell
+cd native
+cargo test            # core, IO and real folder-icon tests
+cargo build --release # native\target\release\AnimeRename.exe
+```
+
+The Slint UI replaces the blur/aurora effects with plain gradients; everything else is unchanged.
