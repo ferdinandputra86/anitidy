@@ -1,0 +1,1124 @@
+import { Theme, LibItem, PendItem, CandItem, RowItem, HistItem, PaletteItem, Icon, Card, Btn, Badge, Toggle, Segmented } from "theme.slint";
+
+export { LibItem, PendItem, CandItem, RowItem, HistItem, PaletteItem }
+
+component NavButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> active;
+    in property <int> badge: 0;
+    callback clicked();
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: active ? Theme.surface-2 : ta.has-hover ? Theme.surface : transparent;
+    animate background { duration: 120ms; }
+    if active: Rectangle {
+        x: -16px;
+        y: 10px;
+        width: 4px;
+        height: 24px;
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+    Icon {
+        source: root.icon;
+        tint: active ? Theme.ink : Theme.muted;
+        width: 20px;
+        height: 20px;
+    }
+    if badge > 0: Rectangle {
+        x: parent.width - 14px;
+        y: -2px;
+        width: max(18px, bt.preferred-width + 10px);
+        height: 18px;
+        border-radius: 9px;
+        background: Theme.accent;
+        bt := Text {
+            text: root.badge;
+            color: #ffffff;
+            font-size: 10px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Stat inherits Card {
+    in property <string> label;
+    in property <string> value;
+    in property <string> hint;
+    in property <color> tone: Theme.ink;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 4px;
+        Text {
+            text: root.label.to-uppercase();
+            color: Theme.muted;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        Text {
+            text: root.value;
+            color: root.tone;
+            font-size: 38px;
+            font-weight: 700;
+        }
+        Text {
+            text: root.hint;
+            color: Theme.muted;
+            font-size: 14px;
+        }
+    }
+}
+
+component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    height: 64px;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 16px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: Theme.ink;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if hint != "": Text {
+                text: root.hint;
+                color: Theme.muted;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+}
+
+component Poster inherits Rectangle {
+    in property <LibItem> item;
+    in property <length> cell-w;
+    callback open(string);
+    callback fix-icon(string);
+    VerticalLayout {
+        padding: 6px;
+        spacing: 6px;
+        Rectangle {
+            height: (root.cell-w - 12px) * 1.5;
+            border-radius: 14px;
+            clip: true;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.line;
+            if item.has-poster: Image {
+                source: item.poster;
+                image-fit: ImageFit.cover;
+                width: 100%;
+                height: 100%;
+            }
+            if !item.has-poster: Text {
+                text: "Belum ada poster";
+                color: Theme.muted;
+                font-size: 12px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                x: 8px;
+                y: 8px;
+                height: 22px;
+                width: bl.preferred-width + 18px;
+                border-radius: 11px;
+                background: #000000a0;
+                bl := Text {
+                    text: item.badge;
+                    color: #ffffff;
+                    font-size: 11px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            open-area := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.open(item.path); }
+            }
+            Rectangle {
+                visible: open-area.has-hover;
+                y: parent.height - 70px;
+                height: 70px;
+                background: @linear-gradient(180deg, #00000000 0%, #000000b0 100%);
+            }
+            if item.need-icon: Rectangle {
+                x: parent.width - self.width - 8px;
+                y: parent.height - self.height - 8px;
+                height: 26px;
+                width: fl.preferred-width + 20px;
+                border-radius: 13px;
+                background: Theme.accent;
+                fl := Text {
+                    text: "Pasang ikon";
+                    color: #ffffff;
+                    font-size: 11px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.fix-icon(item.path); }
+                }
+            }
+        }
+        Text {
+            text: item.name;
+            color: Theme.ink;
+            font-size: 13px;
+            font-weight: 600;
+            wrap: word-wrap;
+            overflow: elide;
+            height: 36px;
+            vertical-alignment: top;
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "AnimeRename";
+    icon: @image-url("../../build/icon.png");
+    min-width: 760px;
+    min-height: 560px;
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    background: Theme.bg;
+    default-font-family: "Segoe UI";
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <string> page: "home";
+
+    // ---- data
+    in property <string> root-path;
+    in property <[string]> roots;
+    in property <[LibItem]> library;
+    in property <[PendItem]> pending;
+    in property <[HistItem]> history;
+    in property <string> stat-total: "–";
+    in property <string> stat-eps;
+    in property <string> stat-pending: "0";
+    in property <string> stat-noicon: "–";
+    in property <int> pending-count;
+    in property <bool> scanning;
+    in property <bool> scan-missing;
+    in-out property <string> library-filter;
+
+    // ---- pengaturan
+    in-out property <int> theme-mode: 0;
+    in-out property <int> title-pref: 0;
+    in-out property <bool> opt-watch: true;
+    in-out property <bool> opt-poster: true;
+    in-out property <bool> opt-junk: false;
+
+    // ---- review
+    in property <bool> review-open;
+    in property <bool> review-loading;
+    in property <bool> review-has-plan;
+    in property <bool> applying;
+    in property <string> review-source;
+    in property <string> review-error;
+    in property <[CandItem]> cands;
+    in property <int> selected: -1;
+    in property <image> cover;
+    in property <bool> cover-ok;
+    in property <color> cover-accent: Theme.accent;
+    in property <string> cover-info;
+    in property <string> plan-title;
+    in property <[string]> plan-tags;
+    in property <int> confidence;
+    in property <string> reasons;
+    in property <[RowItem]> tree;
+    in property <[string]> conflicts;
+    in property <string> steps-info;
+    in property <bool> has-junk;
+    in property <string> junk-info;
+    in-out property <bool> rv-poster: true;
+    in-out property <bool> rv-junk: false;
+    in-out property <string> search-text;
+
+    // ---- palet & toast
+    in-out property <bool> palette-open;
+    in property <[PaletteItem]> palette-items;
+    in property <string> toast-text;
+    in property <bool> toast-visible;
+    in property <bool> toast-error;
+
+    callback refresh();
+    callback open-review(string);
+    callback close-review();
+    callback select-cand(int);
+    callback do-search(string);
+    callback apply();
+    callback undo(string);
+    callback switch-root(string);
+    callback add-root();
+    callback remove-root(string);
+    callback open-path(string);
+    callback fix-icon(string);
+    callback restart-explorer();
+    callback settings-changed();
+    callback filter-changed(string);
+    callback palette-query(string);
+    callback palette-run(string);
+    callback replan();
+
+    changed palette-open => {
+        if (root.palette-open) {
+            root.palette-query("");
+        }
+    }
+    changed rv-junk => {
+        root.replan();
+    }
+
+    fs := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.modifiers.control && e.text == "k") {
+                root.palette-open = !root.palette-open;
+                return accept;
+            }
+            if (e.text == Key.Escape) {
+                if (root.palette-open) { root.palette-open = false; return accept; }
+                if (root.review-open) { root.close-review(); return accept; }
+            }
+            reject
+        }
+
+        HorizontalLayout {
+            // ===== sidebar
+            Rectangle {
+                width: 76px;
+                border-width: 0px;
+                VerticalLayout {
+                    padding-top: 20px;
+                    padding-bottom: 16px;
+                    spacing: 8px;
+                    alignment: start;
+                    Rectangle {
+                        height: 56px;
+                        Rectangle {
+                            width: 44px;
+                            height: 44px;
+                            border-radius: 14px;
+                            background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent-2 100%);
+                            drop-shadow-blur: 16px;
+                            drop-shadow-color: Theme.accent.with-alpha(0.5);
+                            drop-shadow-offset-y: 6px;
+                            Icon { source: @image-url("icons/sparkles.svg"); tint: #ffffff; width: 22px; height: 22px; }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        NavButton { icon: @image-url("icons/home.svg"); active: root.page == "home"; badge: root.pending-count; clicked => { root.page = "home"; } }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        NavButton { icon: @image-url("icons/history.svg"); active: root.page == "history"; clicked => { root.page = "history"; } }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        NavButton { icon: @image-url("icons/settings.svg"); active: root.page == "settings"; clicked => { root.page = "settings"; } }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout {
+                        alignment: center;
+                        NavButton { icon: @image-url("icons/search.svg"); clicked => { root.palette-open = true; } }
+                    }
+                }
+                Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+            }
+
+            // ===== konten
+            VerticalLayout {
+                horizontal-stretch: 1;
+                // bar atas
+                Rectangle {
+                    height: 48px;
+                    HorizontalLayout {
+                        padding-left: 24px;
+                        padding-right: 24px;
+                        spacing: 12px;
+                        alignment: start;
+                        Text { text: "AnimeRename"; color: Theme.muted; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        Rectangle {
+                            width: min(340px, rs-text.preferred-width + 64px);
+                            height: 30px;
+                            y: 9px;
+                            border-radius: 10px;
+                            background: rs-ta.has-hover ? Theme.surface-2 : Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 8px;
+                                Icon { source: @image-url("icons/folder.svg"); tint: Theme.accent; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                                rs-text := Text { text: root.root-path; color: Theme.ink; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                                Icon { source: @image-url("icons/chevron-down.svg"); width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                            }
+                            rs-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root-popup.show(); }
+                            }
+                            root-popup := PopupWindow {
+                                x: 0px;
+                                y: parent.height + 6px;
+                                width: 380px;
+                                Rectangle {
+                                    background: Theme.surface-solid;
+                                    border-radius: 14px;
+                                    border-width: 1px;
+                                    border-color: Theme.line;
+                                    drop-shadow-blur: 24px;
+                                    drop-shadow-color: #00000080;
+                                    VerticalLayout {
+                                        padding: 6px;
+                                        spacing: 2px;
+                                        for r in root.roots: Rectangle {
+                                            height: 38px;
+                                            border-radius: 9px;
+                                            background: rt.has-hover ? Theme.surface-2 : transparent;
+                                            HorizontalLayout {
+                                                padding-left: 10px;
+                                                padding-right: 6px;
+                                                spacing: 8px;
+                                                Icon { source: @image-url("icons/check.svg"); tint: Theme.accent; visible: r == root.root-path; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                                                Text { text: r; color: Theme.ink; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                                Rectangle {
+                                                    width: 28px;
+                                                    height: 28px;
+                                                    y: 5px;
+                                                    border-radius: 8px;
+                                                    background: xt.has-hover ? Theme.danger.with-alpha(0.25) : transparent;
+                                                    visible: root.roots.length > 1;
+                                                    Icon { source: @image-url("icons/x.svg"); width: 14px; height: 14px; tint: Theme.muted; }
+                                                    xt := TouchArea { mouse-cursor: pointer; clicked => { root.remove-root(r); } }
+                                                }
+                                            }
+                                            rt := TouchArea {
+                                                mouse-cursor: pointer;
+                                                z: -1;
+                                                clicked => { root.switch-root(r); }
+                                            }
+                                        }
+                                        Rectangle { height: 1px; background: Theme.line; }
+                                        Rectangle {
+                                            height: 38px;
+                                            border-radius: 9px;
+                                            background: at.has-hover ? Theme.surface-2 : transparent;
+                                            HorizontalLayout {
+                                                padding-left: 10px;
+                                                spacing: 8px;
+                                                Icon { source: @image-url("icons/plus.svg"); tint: Theme.accent; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                                                Text { text: "Tambah folder…"; color: Theme.accent; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                                            }
+                                            at := TouchArea { mouse-cursor: pointer; clicked => { root.add-root(); } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ===== halaman
+                if root.page == "home": Flickable {
+                    content-height: home-col.preferred-height + 48px;
+                    VerticalLayout {
+                        padding: 24px;
+                        padding-top: 8px;
+                        home-col := VerticalLayout {
+                            spacing: 16px;
+                            alignment: start;
+
+                            if root.scan-missing: Card {
+                                height: 92px;
+                                border-color: Theme.warn.with-alpha(0.5);
+                                HorizontalLayout {
+                                    padding: 20px;
+                                    spacing: 16px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 1;
+                                        Text { text: "Folder tidak ditemukan"; color: Theme.warn; font-size: 15px; font-weight: 700; }
+                                        Text { text: root.root-path + " tidak bisa dibaca. Drive mungkin belum terpasang."; color: Theme.muted; font-size: 13px; overflow: elide; }
+                                    }
+                                    Btn { text: "Coba lagi"; clicked => { root.refresh(); } y: 12px; }
+                                    Btn { text: "Pilih folder lain"; primary: true; clicked => { root.add-root(); } y: 12px; }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 250px;
+                                private property <length> hw: (self.width - 16px) * 0.62;
+                                Card {
+                                    x: 0px;
+                                    width: parent.hw;
+                                    height: parent.height;
+                                    clip: true;
+                                    Rectangle {
+                                        x: parent.width - 150px;
+                                        y: -90px;
+                                        width: 260px;
+                                        height: 260px;
+                                        border-radius: 130px;
+                                        background: Theme.accent.with-alpha(0.28);
+                                    }
+                                    VerticalLayout {
+                                        padding: 28px;
+                                        spacing: 10px;
+                                        alignment: start;
+                                        Badge { text: "✦  Perapi library Plex"; }
+                                        Text {
+                                            text: root.pending-count > 0 ? root.pending-count + " folder menunggu dirapikan" : "Library kamu sudah rapi";
+                                            color: Theme.ink;
+                                            font-size: 30px;
+                                            font-weight: 700;
+                                            wrap: word-wrap;
+                                        }
+                                        Text {
+                                            text: "Judul dicek ke AniList, nama folder dan episode diubah ke format Plex, lalu poster dipasang sebagai ikon folder. Semua bisa di-undo.";
+                                            color: Theme.muted;
+                                            font-size: 14px;
+                                            wrap: word-wrap;
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            alignment: start;
+                                            Btn { text: root.scanning ? "Memindai…" : "Pindai ulang"; icon: @image-url("icons/refresh.svg"); primary: true; enabled: !root.scanning; clicked => { root.refresh(); } }
+                                            Btn { text: root.root-path; icon: @image-url("icons/folder.svg"); max-width: 300px; clicked => { root.open-path(root.root-path); } }
+                                        }
+                                    }
+                                }
+                                Card {
+                                    x: parent.hw + 16px;
+                                    width: parent.width - self.x;
+                                    height: parent.height;
+                                    VerticalLayout {
+                                        padding: 22px;
+                                        spacing: 8px;
+                                        HorizontalLayout {
+                                            Text { text: "PANTAU FOLDER"; color: Theme.muted; font-size: 12px; font-weight: 600; horizontal-stretch: 1; }
+                                            Rectangle { width: 10px; height: 10px; y: 3px; border-radius: 5px; background: root.opt-watch ? Theme.ok : Theme.muted.with-alpha(0.5); }
+                                        }
+                                        Text { text: root.opt-watch ? "Aktif" : "Dimatikan"; color: Theme.ink; font-size: 22px; font-weight: 700; }
+                                        Text {
+                                            text: root.opt-watch ? "Folder baru di root terdeteksi otomatis setelah unduhan selesai." : "Nyalakan agar folder baru muncul sendiri.";
+                                            color: Theme.muted;
+                                            font-size: 13px;
+                                            wrap: word-wrap;
+                                        }
+                                        Rectangle { vertical-stretch: 1; }
+                                        Btn { text: root.opt-watch ? "Matikan" : "Nyalakan"; clicked => { root.opt-watch = !root.opt-watch; root.settings-changed(); } }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 16px;
+                                Stat { label: "Judul rapi"; value: root.stat-total; hint: root.stat-eps; tone: Theme.ok; height: 124px; }
+                                Stat { label: "Menunggu"; value: root.stat-pending; hint: "perlu dicocokkan"; tone: root.pending-count > 0 ? Theme.warn : Theme.ink; height: 124px; }
+                                Stat { label: "Tanpa ikon"; value: root.stat-noicon; hint: "poster belum terpasang"; tone: Theme.warn; height: 124px; }
+                            }
+
+                            if root.pending.length > 0: VerticalLayout {
+                                spacing: 10px;
+                                Text { text: "MENUNGGU DIRAPIKAN"; color: Theme.muted; font-size: 13px; font-weight: 700; }
+                                for p in root.pending: Rectangle {
+                                    height: 72px;
+                                    border-radius: 20px;
+                                    background: pt.has-hover ? Theme.surface-2 : Theme.surface;
+                                    border-width: 1px;
+                                    border-color: Theme.accent.with-alpha(0.45);
+                                    animate background { duration: 120ms; }
+                                    HorizontalLayout {
+                                        padding: 14px;
+                                        spacing: 14px;
+                                        Rectangle {
+                                            width: 44px;
+                                            height: 44px;
+                                            border-radius: 14px;
+                                            background: Theme.accent.with-alpha(0.2);
+                                            Icon { source: p.loose ? @image-url("icons/film.svg") : @image-url("icons/tv.svg"); tint: Theme.accent; width: 22px; height: 22px; }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 1;
+                                            spacing: 3px;
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                alignment: start;
+                                                Badge { text: "Baru"; }
+                                                Text { text: p.files; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                                            }
+                                            Text { text: p.name; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; }
+                                        }
+                                        Icon { source: @image-url("icons/sparkles.svg"); tint: pt.has-hover ? Theme.accent : Theme.muted; y: (parent.height - self.height) / 2; }
+                                    }
+                                    pt := TouchArea { mouse-cursor: pointer; clicked => { root.open-review(p.path); } }
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: 12px;
+                                HorizontalLayout {
+                                    Text { text: "LIBRARY"; color: Theme.muted; font-size: 13px; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+                                    Rectangle {
+                                        width: 230px;
+                                        height: 36px;
+                                        border-radius: 12px;
+                                        background: Theme.surface;
+                                        border-width: 1px;
+                                        border-color: Theme.line;
+                                        HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            spacing: 8px;
+                                            Icon { source: @image-url("icons/search.svg"); width: 15px; height: 15px; y: (parent.height - self.height) / 2; }
+                                            filter-input := TextInput {
+                                                text <=> root.library-filter;
+                                                color: Theme.ink;
+                                                font-size: 13px;
+                                                vertical-alignment: center;
+                                                edited => { root.filter-changed(self.text); }
+                                            }
+                                        }
+                                        if root.library-filter == "": Text {
+                                            x: 36px;
+                                            text: "Cari judul…";
+                                            color: Theme.muted;
+                                            font-size: 13px;
+                                            vertical-alignment: center;
+                                            height: 100%;
+                                        }
+                                    }
+                                }
+                                if root.library.length == 0: Card {
+                                    height: 96px;
+                                    Text {
+                                        text: root.library-filter != "" ? "Tidak ada judul yang cocok." : root.scanning ? "Memindai…" : "Belum ada judul yang rapi di folder ini.";
+                                        color: Theme.muted;
+                                        font-size: 13px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                grid := Rectangle {
+                                    private property <int> cols: max(2, Math.floor(self.width / 176px));
+                                    private property <length> cw: self.width / cols;
+                                    private property <length> ch: (cw - 12px) * 1.5 + 12px + 6px + 36px + 8px;
+                                    height: Math.ceil(root.library.length / cols) * ch;
+                                    for item[i] in root.library: Poster {
+                                        x: Math.mod(i, grid.cols) * grid.cw;
+                                        y: Math.floor(i / grid.cols) * grid.ch;
+                                        width: grid.cw;
+                                        height: grid.ch;
+                                        item: item;
+                                        cell-w: grid.cw;
+                                        open(p) => { root.open-path(p); }
+                                        fix-icon(p) => { root.fix-icon(p); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.page == "history": Flickable {
+                    content-height: hist-col.preferred-height + 48px;
+                    VerticalLayout {
+                        padding: 24px;
+                        padding-top: 8px;
+                        hist-col := VerticalLayout {
+                            spacing: 12px;
+                            alignment: start;
+                            Text { text: "Riwayat"; color: Theme.ink; font-size: 26px; font-weight: 700; }
+                            Text { text: "Setiap batch rename bisa dibatalkan. File di Recycle Bin dipulihkan lewat Recycle Bin sendiri."; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+                            if root.history.length == 0: Card {
+                                height: 96px;
+                                Text { text: "Belum ada riwayat."; color: Theme.muted; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                            for h in root.history: Card {
+                                height: 76px;
+                                HorizontalLayout {
+                                    padding: 16px;
+                                    spacing: 14px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 1;
+                                        spacing: 3px;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: start;
+                                            Text { text: h.title; color: h.undone ? Theme.muted : Theme.ink; font-size: 15px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                                            if h.undone: Badge { text: "Dibatalkan"; tone: Theme.muted; }
+                                        }
+                                        Text { text: h.meta; color: Theme.muted; font-size: 12px; overflow: elide; }
+                                    }
+                                    if !h.undone: Btn { text: "Undo"; icon: @image-url("icons/undo.svg"); y: 4px; clicked => { root.undo(h.id); } }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.page == "settings": Flickable {
+                    content-height: set-col.preferred-height + 48px;
+                    VerticalLayout {
+                        padding: 24px;
+                        padding-top: 8px;
+                        set-col := VerticalLayout {
+                            spacing: 14px;
+                            alignment: start;
+                            Text { text: "Pengaturan"; color: Theme.ink; font-size: 26px; font-weight: 700; }
+                            Card {
+                                VerticalLayout {
+                                    padding-top: 4px;
+                                    padding-bottom: 4px;
+                                    SettingRow {
+                                        title: "Folder library aktif";
+                                        hint: root.root-path + " · " + root.roots.length + " folder tersimpan. Ganti lewat pemilih di bagian atas.";
+                                        Btn { text: "Tambah folder"; icon: @image-url("icons/folder.svg"); clicked => { root.add-root(); } }
+                                    }
+                                    Rectangle { height: 1px; background: Theme.line; }
+                                    SettingRow {
+                                        title: "Tema";
+                                        Segmented { options: ["Gelap", "Terang", "Sistem"]; current <=> root.theme-mode; picked(i) => { root.settings-changed(); } }
+                                    }
+                                    Rectangle { height: 1px; background: Theme.line; }
+                                    SettingRow {
+                                        title: "Pilihan judul";
+                                        hint: "Otomatis: Inggris, kecuali nama file lebih mirip Romaji";
+                                        Segmented { options: ["Otomatis", "Inggris", "Romaji"]; current <=> root.title-pref; picked(i) => { root.settings-changed(); } }
+                                    }
+                                }
+                            }
+                            Card {
+                                VerticalLayout {
+                                    padding-top: 4px;
+                                    padding-bottom: 4px;
+                                    SettingRow {
+                                        title: "Pantau folder otomatis";
+                                        hint: "Beri notifikasi saat folder atau file baru muncul di root";
+                                        Toggle { checked <=> root.opt-watch; toggled(v) => { root.settings-changed(); } }
+                                    }
+                                    Rectangle { height: 1px; background: Theme.line; }
+                                    SettingRow {
+                                        title: "Pasang poster dan ikon secara bawaan";
+                                        hint: "Bisa diubah per judul di panel Review";
+                                        Toggle { checked <=> root.opt-poster; toggled(v) => { root.settings-changed(); } }
+                                    }
+                                    Rectangle { height: 1px; background: Theme.line; }
+                                    SettingRow {
+                                        title: "Buang file .url iklan secara bawaan";
+                                        hint: "Dikirim ke Recycle Bin, tidak pernah dihapus permanen";
+                                        Toggle { checked <=> root.opt-junk; toggled(v) => { root.settings-changed(); } }
+                                    }
+                                }
+                            }
+                            Card {
+                                VerticalLayout {
+                                    padding-top: 4px;
+                                    padding-bottom: 4px;
+                                SettingRow {
+                                    title: "Segarkan ikon Explorer";
+                                    hint: "Pakai bila ikon folder masih lama setelah F5. Taskbar hilang sebentar dan jendela Explorer tertutup.";
+                                    Btn { text: "Restart Explorer"; icon: @image-url("icons/refresh.svg"); clicked => { root.restart-explorer(); } }
+                                }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== Review (panel geser dari kanan)
+        if root.review-open: Rectangle {
+            Rectangle {
+                background: Theme.scrim;
+                TouchArea { clicked => { root.close-review(); } }
+            }
+            Rectangle {
+                x: parent.width - self.width;
+                width: min(parent.width, 1040px);
+                background: Theme.bg;
+                border-width: 1px;
+                border-color: Theme.line;
+                TouchArea { }
+                Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: 260px;
+                    background: @linear-gradient(180deg, root.cover-accent.with-alpha(0.22) 0%, #00000000 100%);
+                }
+                VerticalLayout {
+                    // header
+                    Rectangle {
+                        height: 84px;
+                        HorizontalLayout {
+                            padding-left: 28px;
+                            padding-right: 20px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text { text: "REVIEW"; color: Theme.muted; font-size: 12px; font-weight: 700; }
+                                Text { text: root.review-source; color: Theme.ink; font-size: 20px; font-weight: 700; overflow: elide; }
+                            }
+                            Rectangle {
+                                width: 40px;
+                                height: 40px;
+                                y: 22px;
+                                border-radius: 12px;
+                                background: cx.has-hover ? Theme.surface-2 : transparent;
+                                Icon { source: @image-url("icons/x.svg"); tint: Theme.ink; }
+                                cx := TouchArea { mouse-cursor: pointer; clicked => { root.close-review(); } }
+                            }
+                        }
+                    }
+
+                    if root.review-loading: Rectangle {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 10px;
+                            Text { text: "Mencocokkan dengan AniList…"; color: Theme.ink; font-size: 16px; font-weight: 600; horizontal-alignment: center; }
+                            Text { text: "Membaca nama file dan mencari judul yang paling cocok."; color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
+                        }
+                    }
+
+                    if !root.review-loading: HorizontalLayout {
+                        vertical-stretch: 1;
+                        padding-left: 28px;
+                        padding-right: 28px;
+                        padding-bottom: 12px;
+                        spacing: 28px;
+
+                        // kolom poster
+                        VerticalLayout {
+                            width: 280px;
+                            spacing: 12px;
+                            alignment: start;
+                            Rectangle {
+                                height: 280px * 1.5;
+                                border-radius: 22px;
+                                clip: true;
+                                background: Theme.surface;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                if root.cover-ok: Image { source: root.cover; image-fit: ImageFit.cover; width: 100%; height: 100%; }
+                                if !root.cover-ok: Text { text: "Tidak ada poster"; color: Theme.muted; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                            Text { text: root.plan-title; color: Theme.ink; font-size: 20px; font-weight: 700; wrap: word-wrap; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                for t in root.plan-tags: Badge { text: t; tone: Theme.muted; }
+                            }
+                            VerticalLayout {
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    Text { text: "Keyakinan"; color: Theme.muted; font-size: 12px; horizontal-stretch: 1; }
+                                    Text { text: root.confidence + "%"; color: root.confidence >= 68 ? Theme.ok : Theme.warn; font-size: 12px; font-weight: 700; }
+                                }
+                                Rectangle {
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: Theme.surface-2;
+                                    Rectangle {
+                                        width: parent.width * clamp(root.confidence, 0, 100) / 100;
+                                        height: 100%;
+                                        border-radius: 4px;
+                                        background: root.confidence >= 68 ? Theme.accent : Theme.warn;
+                                    }
+                                }
+                                Text { text: root.reasons; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                            }
+                        }
+
+                        // kolom kanan
+                        Flickable {
+                            horizontal-stretch: 1;
+                            content-height: rv-col.preferred-height + 8px;
+                            rv-col := VerticalLayout {
+                                spacing: 14px;
+                                alignment: start;
+                                if root.review-error != "": Rectangle {
+                                    height: 52px;
+                                    border-radius: 14px;
+                                    background: Theme.danger.with-alpha(0.15);
+                                    Text { text: root.review-error; color: Theme.danger; font-size: 13px; wrap: word-wrap; x: 14px; width: parent.width - 28px; vertical-alignment: center; }
+                                }
+                                Text { text: "Kandidat judul"; color: Theme.ink; font-size: 13px; font-weight: 700; }
+                                for c[i] in root.cands: Rectangle {
+                                    height: 52px;
+                                    border-radius: 14px;
+                                    background: i == root.selected ? Theme.accent.with-alpha(0.18) : cd.has-hover ? Theme.surface-2 : Theme.surface;
+                                    border-width: 1px;
+                                    border-color: i == root.selected ? Theme.accent : Theme.line;
+                                    animate background { duration: 100ms; }
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 14px;
+                                        spacing: 10px;
+                                        if i == root.selected: Icon { source: @image-url("icons/check.svg"); tint: Theme.accent; width: 16px; height: 16px; y: (parent.height - self.height) / 2; }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 1;
+                                            Text { text: c.title; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; }
+                                            Text { text: c.meta; color: Theme.muted; font-size: 12px; overflow: elide; }
+                                        }
+                                        Text { text: c.score; color: Theme.muted; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                                    }
+                                    cd := TouchArea { mouse-cursor: pointer; clicked => { root.select-cand(i); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Rectangle {
+                                        height: 40px;
+                                        horizontal-stretch: 1;
+                                        border-radius: 12px;
+                                        background: Theme.surface;
+                                        border-width: 1px;
+                                        border-color: Theme.line;
+                                        HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            spacing: 8px;
+                                            Icon { source: @image-url("icons/search.svg"); width: 15px; height: 15px; y: (parent.height - self.height) / 2; }
+                                            TextInput {
+                                                text <=> root.search-text;
+                                                color: Theme.ink;
+                                                font-size: 14px;
+                                                vertical-alignment: center;
+                                                accepted => { root.do-search(self.text); }
+                                            }
+                                        }
+                                        if root.search-text == "": Text { x: 36px; text: "Cari judul lain di AniList…"; color: Theme.muted; font-size: 14px; vertical-alignment: center; height: 100%; }
+                                    }
+                                    Btn { text: "Cari"; clicked => { root.do-search(root.search-text); } }
+                                }
+
+                                if root.review-has-plan: VerticalLayout {
+                                    spacing: 10px;
+                                    Text { text: "Sebelum → sesudah"; color: Theme.ink; font-size: 13px; font-weight: 700; }
+                                    if root.conflicts.length > 0: Rectangle {
+                                        border-radius: 14px;
+                                        background: Theme.danger.with-alpha(0.13);
+                                        VerticalLayout {
+                                            padding: 14px;
+                                            spacing: 4px;
+                                            for cf in root.conflicts: Text { text: "⚠  " + cf; color: Theme.danger; font-size: 13px; wrap: word-wrap; }
+                                        }
+                                    }
+                                    Rectangle {
+                                        border-radius: 14px;
+                                        background: Theme.surface;
+                                        border-width: 1px;
+                                        border-color: Theme.line;
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            spacing: 7px;
+                                            for r in root.tree: HorizontalLayout {
+                                                spacing: 10px;
+                                                Text {
+                                                    text: r.from;
+                                                    color: Theme.muted;
+                                                    font-size: 12px;
+                                                    overflow: elide;
+                                                    horizontal-stretch: 1;
+                                                    preferred-width: 100px;
+                                                }
+                                                Text { text: "→"; color: Theme.muted; font-size: 12px; }
+                                                Text {
+                                                    text: r.to;
+                                                    color: r.kind == 3 ? Theme.danger : Theme.ok;
+                                                    font-size: 12px;
+                                                    font-weight: 600;
+                                                    overflow: elide;
+                                                    horizontal-stretch: 1;
+                                                    preferred-width: 100px;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Rectangle {
+                                        border-radius: 14px;
+                                        background: Theme.surface;
+                                        border-width: 1px;
+                                        border-color: Theme.line;
+                                        VerticalLayout {
+                                            padding-top: 4px;
+                                            padding-bottom: 4px;
+                                            Rectangle {
+                                                height: 62px;
+                                                HorizontalLayout {
+                                                    padding-left: 16px;
+                                                    padding-right: 16px;
+                                                    spacing: 12px;
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        horizontal-stretch: 1;
+                                                        Text { text: "Poster + ikon folder"; color: Theme.ink; font-size: 14px; font-weight: 600; }
+                                                        Text { text: root.cover-info; color: Theme.muted; font-size: 12px; overflow: elide; }
+                                                    }
+                                                    VerticalLayout { alignment: center; Toggle { checked <=> root.rv-poster; } }
+                                                }
+                                            }
+                                            if root.has-junk: Rectangle { height: 1px; background: Theme.line; }
+                                            if root.has-junk: Rectangle {
+                                                height: 62px;
+                                                HorizontalLayout {
+                                                    padding-left: 16px;
+                                                    padding-right: 16px;
+                                                    spacing: 12px;
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        horizontal-stretch: 1;
+                                                        Text { text: "Buang file .url iklan"; color: Theme.ink; font-size: 14px; font-weight: 600; }
+                                                        Text { text: root.junk-info; color: Theme.muted; font-size: 12px; overflow: elide; }
+                                                    }
+                                                    VerticalLayout { alignment: center; Toggle { checked <=> root.rv-junk; } }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // footer
+                    Rectangle {
+                        height: 72px;
+                        background: Theme.bg;
+                        Rectangle { height: 1px; background: Theme.line; }
+                        HorizontalLayout {
+                            padding-left: 28px;
+                            padding-right: 28px;
+                            spacing: 10px;
+                            Text { text: root.steps-info; color: Theme.muted; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                            Btn { text: "Batal"; y: 16px; clicked => { root.close-review(); } }
+                            Btn {
+                                text: root.applying ? "Menerapkan…" : "Terapkan";
+                                icon: @image-url("icons/check.svg");
+                                primary: true;
+                                y: 16px;
+                                enabled: root.review-has-plan && root.conflicts.length == 0 && !root.applying && !root.review-loading;
+                                clicked => { root.apply(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== palet perintah
+        if root.palette-open: Rectangle {
+            Rectangle {
+                background: #00000080;
+                TouchArea { clicked => { root.palette-open = false; } }
+            }
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: parent.height * 0.16;
+                width: min(parent.width - 32px, 560px);
+                height: min(parent.height * 0.6, 56px + root.palette-items.length * 44px + 12px);
+                border-radius: 22px;
+                background: Theme.surface-solid;
+                border-width: 1px;
+                border-color: Theme.line;
+                drop-shadow-blur: 40px;
+                drop-shadow-color: #000000a0;
+                TouchArea { }
+                VerticalLayout {
+                    Rectangle {
+                        height: 56px;
+                        HorizontalLayout {
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            spacing: 10px;
+                            Icon { source: @image-url("icons/search.svg"); y: (parent.height - self.height) / 2; }
+                            pal-input := TextInput {
+                                color: Theme.ink;
+                                font-size: 15px;
+                                vertical-alignment: center;
+                                init => { self.focus(); }
+                                edited => { root.palette-query(self.text); }
+                                accepted => {
+                                    if (root.palette-items.length > 0) { root.palette-run(root.palette-items[0].id); }
+                                }
+                            }
+                        }
+                        if pal-input.text == "": Text { x: 48px; text: "Ketik perintah…"; color: Theme.muted; font-size: 15px; vertical-alignment: center; height: 100%; }
+                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                    }
+                    Flickable {
+                        content-height: pal-col.preferred-height;
+                        pal-col := VerticalLayout {
+                            padding: 6px;
+                            spacing: 2px;
+                            if root.palette-items.length == 0: Text { text: "Tidak ada perintah yang cocok."; color: Theme.muted; font-size: 13px; horizontal-alignment: center; height: 44px; vertical-alignment: center; }
+                            for it[i] in root.palette-items: Rectangle {
+                                height: 42px;
+                                border-radius: 12px;
+                                background: pt2.has-hover || i == 0 ? Theme.surface-2 : transparent;
+                                Text { x: 14px; text: it.label; color: Theme.ink; font-size: 14px; vertical-alignment: center; height: 100%; overflow: elide; width: parent.width - 28px; }
+                                pt2 := TouchArea { mouse-cursor: pointer; clicked => { root.palette-run(it.id); } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== toast
+        if root.toast-visible: Rectangle {
+            x: parent.width - self.width - 20px;
+            y: parent.height - self.height - 20px;
+            width: min(parent.width - 40px, 380px);
+            height: tt.preferred-height + 28px;
+            border-radius: 14px;
+            background: Theme.surface-solid;
+            border-width: 1px;
+            border-color: root.toast-error ? Theme.danger : Theme.ok;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #00000080;
+            tt := Text {
+                x: 16px;
+                y: 14px;
+                width: parent.width - 32px;
+                text: root.toast-text;
+                color: Theme.ink;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

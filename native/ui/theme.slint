@@ -1,0 +1,197 @@
+// Token warna dan komponen dasar. Palet sama dengan versi Electron (ungu -> cyan).
+
+export global Theme {
+    in-out property <bool> dark: true;
+
+    out property <color> bg: dark ? #0a0a0f : #f4f4fa;
+    out property <color> surface: dark ? #ffffff0d : #ffffff;
+    out property <color> surface-2: dark ? #ffffff17 : #ececf5;
+    out property <color> surface-solid: dark ? #14141c : #ffffff;
+    out property <color> line: dark ? #ffffff1c : #0000001a;
+    out property <color> ink: dark ? #f4f4f5 : #18181b;
+    out property <color> muted: dark ? #a1a1aa : #6b6b78;
+    out property <color> accent: dark ? #8b5cf6 : #6d3df0;
+    out property <color> accent-2: dark ? #22d3ee : #0891b2;
+    out property <color> ok: dark ? #34d399 : #059669;
+    out property <color> warn: dark ? #fbbf24 : #d97706;
+    out property <color> danger: dark ? #f87171 : #dc2626;
+    out property <color> scrim: #000000a0;
+}
+
+export struct LibItem {
+    name: string,
+    path: string,
+    poster: image,
+    has-poster: bool,
+    badge: string,
+    need-icon: bool,
+}
+
+export struct PendItem {
+    name: string,
+    path: string,
+    files: string,
+    loose: bool,
+}
+
+export struct CandItem {
+    title: string,
+    meta: string,
+    score: int,
+}
+
+// kind: 0 folder, 1 video, 2 extra, 3 junk
+export struct RowItem {
+    from: string,
+    to: string,
+    kind: int,
+}
+
+export struct HistItem {
+    id: string,
+    title: string,
+    meta: string,
+    undone: bool,
+}
+
+export struct PaletteItem {
+    id: string,
+    label: string,
+}
+
+export component Icon inherits Image {
+    in property <color> tint: Theme.muted;
+    colorize: tint;
+    image-fit: ImageFit.contain;
+    width: 18px;
+    height: 18px;
+}
+
+export component Card inherits Rectangle {
+    background: Theme.surface;
+    border-radius: 20px;
+    border-width: 1px;
+    border-color: Theme.line;
+}
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    callback clicked();
+    private property <color> base: primary ? Theme.accent : Theme.surface-2;
+    height: 40px;
+    min-width: 40px;
+    border-radius: 12px;
+    background: !enabled ? Theme.surface : ta.pressed ? base.darker(0.2) : ta.has-hover ? base.brighter(0.15) : base;
+    opacity: enabled ? 1.0 : 0.5;
+    animate background { duration: 120ms; }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        alignment: center;
+        if icon.width > 0: Icon {
+            source: root.icon;
+            tint: primary ? #ffffff : Theme.ink;
+            y: (parent.height - self.height) / 2;
+        }
+        if text != "": Text {
+            text: root.text;
+            color: primary ? #ffffff : Theme.ink;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <color> tone: Theme.accent;
+    height: 24px;
+    width: lbl.preferred-width + 20px;
+    border-radius: 12px;
+    background: tone.with-alpha(0.2);
+    lbl := Text {
+        x: 10px;
+        height: 100%;
+        text: root.text;
+        color: Theme.dark ? tone.brighter(0.5) : tone.darker(0.2);
+        font-size: 12px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    callback toggled(bool);
+    width: 44px;
+    height: 26px;
+    border-radius: 13px;
+    background: checked ? Theme.accent : Theme.surface-2;
+    animate background { duration: 140ms; }
+    Rectangle {
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: #ffffff;
+        y: 3px;
+        x: root.checked ? 21px : 3px;
+        animate x { duration: 140ms; easing: ease-out; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+// Pilihan tunggal bergaya segmen.
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> current;
+    callback picked(int);
+    height: 38px;
+    border-radius: 12px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for opt[i] in options: Rectangle {
+            border-radius: 9px;
+            background: i == root.current ? Theme.accent : transparent;
+            animate background { duration: 120ms; }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                Text {
+                    text: opt;
+                    color: i == root.current ? #ffffff : Theme.muted;
+                    font-size: 13px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.current = i;
+                    root.picked(i);
+                }
+            }
+        }
+    }
+}
