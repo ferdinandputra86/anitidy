@@ -125,7 +125,7 @@ pub fn scan_root(root: &str) -> ScanResult {
         let mut videos = vec![];
         collect_videos(&p, 2, &mut videos);
         if is_canonical_name(&name) {
-            let has_season = p.join("Season 01").exists();
+            let has_season = fs::read_dir(&p).map_or(false, |d| d.flatten().any(|x| x.file_name().to_string_lossy().starts_with("Season ")));
             let sep = format!("{}Other{}", std::path::MAIN_SEPARATOR, std::path::MAIN_SEPARATOR);
             result.library.push(LibraryItem {
                 name,

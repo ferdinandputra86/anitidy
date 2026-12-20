@@ -3,7 +3,7 @@
 
 use crate::executor::{execute, new_history_entry, recycle_bin, revert};
 use crate::matcher::{is_confident, rank_candidates, MatchContext};
-use crate::net::{search_smart, search_wikipedia_film};
+use crate::net::{search_smart, search_tmdb, search_wikipedia_film};
 use crate::planner::plan_rename;
 use crate::posters::{apply_poster, fetch_cover, remove_poster_files, Cover};
 use crate::scanner::read_folder;
@@ -13,7 +13,20 @@ use crate::types::{AniMedia, Candidate, MediaSource, ParsedFolder, Plan, PlanOpt
 use std::path::Path;
 use std::sync::Arc;
 
+/// Sumber pencarian yang dipilih di Review.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Source {
+    /// AniList dulu; TMDB ikut bila belum yakin dan API key tersedia
+    Auto,
+    Anime,
+    Drama,
+}
+
+const NEED_KEY: &str = "Untuk drama Jepang, isi API key TMDB di Pengaturan dulu.";
+
 pub struct Analysis {
+    /// galat TMDB yang tidak menggagalkan pencocokan (misalnya key salah)
+    pub warning: Option<String>,
     pub folder: ParsedFolder,
     pub candidates: Vec<Candidate>,
     /// cukup yakin untuk dipilih otomatis
@@ -46,10 +59,16 @@ fn exists(p: &str) -> bool {
     Path::new(p).exists()
 }
 
-pub fn analyze(path: &str) -> Result<Analysis, String> {
+pub fn analyze(path: &str, source: Source) -> Result<Analysis, String> {
+    let key = store::get_settings().tmdb_key.trim().to_string();
+    if source == Source::Drama && key.is_empty() {
+        return Err(NEED_KEY.into());
+    }
     let folder = read_folder(path).map_err(|e| e.to_string())?;
-    if let Some(alias) = store::alias_get(&normalize(&folder.name)) {
+    let alias = if source == Source::Auto { store::alias_get(&normalize(&folder.name)) } else { None };
+    if let Some(alias) = alias {
         return Ok(Analysis {
+            warning: None,
             folder,
             candidates: vec![Candidate { media: alias, score: 100, reasons: vec!["pilihan sebelumnya".into()] }],
             auto: true,
@@ -59,19 +78,38 @@ pub fn analyze(path: &str) -> Result<Analysis, String> {
     let ctx = MatchContext { current_year: current_year() };
     let mut results: Vec<Vec<AniMedia>> = vec![];
     let mut last_error: Option<String> = None;
-    for q in folder.queries.iter().take(2) {
-        match search_smart(q) {
-            Ok(r) => results.push(r),
-            Err(e) => last_error = Some(e),
+    if source != Source::Drama {
+        for q in folder.queries.iter().take(2) {
+            match search_smart(q) {
+                Ok(r) => results.push(r),
+                Err(e) => last_error = Some(e),
+            }
         }
     }
-    if results.is_empty() {
+    let mut warning = None;
+    let need_drama = match source {
+        Source::Drama => true,
+        Source::Anime => false,
+        Source::Auto => !key.is_empty() && !is_confident(&rank_candidates(&folder, &results, ctx)),
+    };
+    if need_drama {
+        for q in folder.queries.iter().take(2) {
+            match search_tmdb(q, folder.movie_like, &key) {
+                Ok(r) => results.push(r),
+                Err(e) => {
+                    warning = Some(e.clone());
+                    last_error = Some(e);
+                    break;
+                }
+            }
+        }
+    }    if results.is_empty() {
         if let Some(e) = last_error {
             return Err(e);
         }
     }
     let mut cands = rank_candidates(&folder, &results, ctx);
-    if folder.movie_like && cands.first().map_or(0, |c| c.score) < 55 {
+    if source != Source::Drama && folder.movie_like && cands.first().map_or(0, |c| c.score) < 55 {
         if let Some(q) = folder.queries.first() {
             let wiki = search_wikipedia_film(q, folder.year_hint);
             if !wiki.is_empty() {
@@ -83,12 +121,24 @@ pub fn analyze(path: &str) -> Result<Analysis, String> {
     }
     let auto = is_confident(&cands);
     cands.truncate(8);
-    Ok(Analysis { folder, candidates: cands, auto, from_alias: false })
+    Ok(Analysis { warning, folder, candidates: cands, auto, from_alias: false })
 }
 
 /// Cari manual (kotak "Cari" di Review).
-pub fn search(query: &str) -> Result<Vec<AniMedia>, String> {
-    search_smart(query)
+pub fn search(query: &str, source: Source, movie: bool) -> Result<Vec<AniMedia>, String> {
+    let key = store::get_settings().tmdb_key.trim().to_string();
+    match source {
+        Source::Anime => search_smart(query),
+        Source::Drama if key.is_empty() => Err(NEED_KEY.into()),
+        Source::Drama => search_tmdb(query, movie, &key),
+        Source::Auto => {
+            let mut found = search_smart(query)?;
+            if !key.is_empty() {
+                found.extend(search_tmdb(query, movie, &key)?);
+            }
+            Ok(found)
+        }
+    }
 }
 
 pub fn plan(path: &str, media: &AniMedia, opts: PlanOptions) -> Result<(Plan, Option<Arc<Cover>>), String> {

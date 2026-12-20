@@ -143,3 +143,9 @@ cargo build --release # native\target\release\AnimeRename.exe
 ```
 
 The Slint UI replaces the blur/aurora effects with plain gradients; everything else is unchanged.
+
+### Japanese dramas (Rust build only)
+
+AniList has no live-action titles, so the native build can also search [TMDB](https://www.themoviedb.org). Create a free API key there and paste it in Settings; it is stored only in `%APPDATA%\AnimeRename\settings.json`. In Review choose **Otomatis** (AniList first, TMDB when the match is weak), **Anime** or **Drama**. Release names such as `S02E03` and `EP05` are recognised, and seasons go to `Season 02` and so on.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.

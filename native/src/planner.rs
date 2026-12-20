@@ -119,7 +119,11 @@ pub fn plan_rename(folder: &ParsedFolder, media: &AniMedia, opts: &PlanOptions, 
             return (join(&dest_dir, &[&format!("{dir_label}{ext}")]), RowKind::Video);
         }
         match (f.kind, f.episode) {
-            (FileKind::Episode, Some(e)) => (join(&dest_dir, &["Season 01", &format!("{title} - S01E{}{ext}", pad(e, ep_width))]), RowKind::Video),
+            (FileKind::Episode, Some(e)) => {
+                let season = f.season.unwrap_or(1);
+                let name = format!("{title} - S{season:02}E{}{ext}", pad(e, ep_width));
+                (join(&dest_dir, &[&format!("Season {season:02}"), &name]), RowKind::Video)
+            }
             (FileKind::Nced, _) => (join(&dest_dir, &["Other", &format!("{title} NCED{}{ext}", numbered(nced, f))]), RowKind::Extra),
             (FileKind::Ncop, _) => (join(&dest_dir, &["Other", &format!("{title} NCOP{}{ext}", numbered(ncop, f))]), RowKind::Extra),
             // movie-kind di folder multi-file: simpan sebagai extra agar tidak hilang

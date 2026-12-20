@@ -163,6 +163,77 @@ fn strip_film_suffix(t: &str) -> String {
     re.replace(t, "").into_owned()
 }
 
+// ---------- TMDB (drama Jepang) ----------
+
+const TMDB: &str = "https://api.themoviedb.org/3";
+
+/// Pesan galat sengaja tidak memuat URL, karena URL bisa berisi API key.
+fn tmdb_get(path: &str, key: &str) -> Result<Value, String> {
+    let request = if key.starts_with("eyJ") {
+        agent().get(&format!("{TMDB}{path}")).set("Authorization", &format!("Bearer {key}"))
+    } else {
+        agent().get(&format!("{TMDB}{path}&api_key={}", enc(key)))
+    };
+    match request.call() {
+        Ok(res) => res.into_json().map_err(|_| "Jawaban TMDB tidak terbaca".to_string()),
+        Err(ureq::Error::Status(401, _)) => Err("API key TMDB ditolak. Periksa di Pengaturan.".into()),
+        Err(ureq::Error::Status(code, _)) => Err(format!("TMDB {code}")),
+        Err(_) => Err("Tidak bisa menghubungi TMDB".into()),
+    }
+}
+
+/// Hasil pencarian yang dipakai: berbahasa asli Jepang dan bukan animasi (anime sudah ditangani AniList).
+fn tmdb_wanted(v: &Value) -> bool {
+    v["original_language"] == "ja" && !v["genre_ids"].as_array().map_or(false, |g| g.iter().any(|x| x == 16))
+}
+
+fn parse_tmdb(d: &Value, movie: bool) -> AniMedia {
+    let name = s(&d[if movie { "title" } else { "name" }]).unwrap_or_default();
+    let native = s(&d[if movie { "original_title" } else { "original_name" }]);
+    let alts: Vec<Value> = d["alternative_titles"][if movie { "titles" } else { "results" }].as_array().cloned().unwrap_or_default();
+    let romaji = alts
+        .iter()
+        .filter(|a| a["iso_3166_1"] == "JP")
+        .filter_map(|a| s(&a["title"]))
+        .find(|t| t.is_ascii())
+        .unwrap_or_else(|| name.clone());
+    AniMedia {
+        id: d["id"].as_i64().unwrap_or(0),
+        romaji,
+        english: Some(name),
+        native,
+        synonyms: alts.iter().filter_map(|a| s(&a["title"])).collect(),
+        year: d[if movie { "release_date" } else { "first_air_date" }].as_str().and_then(|x| x.get(..4)).and_then(|y| y.parse().ok()),
+        format: Some(if movie { "MOVIE" } else { "DRAMA" }.into()),
+        episodes: if movie { Some(1) } else { d["number_of_episodes"].as_u64().map(|e| e as u32) },
+        cover: s(&d["poster_path"]).map(|p| format!("https://image.tmdb.org/t/p/w780{p}")),
+        source: MediaSource::Tmdb,
+    }
+}
+
+/// Cari drama (atau film) Jepang di TMDB.
+pub fn search_tmdb(query: &str, movie: bool, key: &str) -> Result<Vec<AniMedia>, String> {
+    let kind = if movie { "movie" } else { "tv" };
+    let cache_key = format!("tmdb:{kind}:{}", query.trim().to_lowercase());
+    if let Some(hit) = cache().lock().unwrap().get(&cache_key) {
+        return Ok(hit.clone());
+    }
+    let mut out = vec![];
+    for q in query_variants(query) {
+        let found = tmdb_get(&format!("/search/{kind}?query={}&include_adult=false&language=en-US", enc(&q)), key)?;
+        let ids: Vec<i64> = found["results"].as_array().map(|a| a.iter().filter(|v| tmdb_wanted(v)).take(5).filter_map(|v| v["id"].as_i64()).collect()).unwrap_or_default();
+        for id in ids {
+            let detail = tmdb_get(&format!("/{kind}/{id}?language=en-US&append_to_response=alternative_titles"), key)?;
+            out.push(parse_tmdb(&detail, movie));
+        }
+        if !out.is_empty() {
+            break;
+        }
+    }
+    cache().lock().unwrap().insert(cache_key, out.clone());
+    Ok(out)
+}
+
 /// Unduh berkas (maksimal 40 MB).
 pub fn download(url: &str) -> Result<Vec<u8>, String> {
     let res = agent().get(url).call().map_err(|e| match e {
@@ -194,6 +265,24 @@ mod tests {
     #[test]
     fn url_di_encode() {
         assert_eq!(enc("Moana 2 film"), "Moana%202%20film");
+    }
+
+    #[test]
+    fn hasil_tmdb_diubah_ke_media() {
+        let d = json!({"id": 7, "name": "Unnatural", "original_name": "アンナチュラル", "first_air_date": "2018-01-12",
+            "number_of_episodes": 10, "poster_path": "/a.jpg",
+            "alternative_titles": {"results": [{"iso_3166_1": "JP", "title": "Annachuraru"}, {"iso_3166_1": "US", "title": "Unnatural Death"}]}});
+        let m = parse_tmdb(&d, false);
+        assert_eq!((m.romaji.as_str(), m.english.as_deref(), m.year, m.episodes), ("Annachuraru", Some("Unnatural"), Some(2018), Some(10)));
+        assert_eq!(m.format.as_deref(), Some("DRAMA"));
+        assert_eq!(m.cover.as_deref(), Some("https://image.tmdb.org/t/p/w780/a.jpg"));
+    }
+
+    #[test]
+    fn hanya_bahasa_jepang_dan_bukan_animasi() {
+        assert!(tmdb_wanted(&json!({"original_language": "ja", "genre_ids": [18]})));
+        assert!(!tmdb_wanted(&json!({"original_language": "ja", "genre_ids": [16, 18]})));
+        assert!(!tmdb_wanted(&json!({"original_language": "ko", "genre_ids": [18]})));
     }
 
     /// Jalankan dengan LIVE=1 cargo test -- --ignored (butuh internet).

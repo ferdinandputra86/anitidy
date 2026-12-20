@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub enum MediaSource {
     Anilist,
     Wikipedia,
+    Tmdb,
     Manual,
 }
 
@@ -62,6 +63,9 @@ pub struct ParsedFile {
     pub kind: FileKind,
     /// untuk episode / nced / ncop
     pub episode: Option<u32>,
+    /// nomor season bila tertulis di nama file (S02E03)
+    #[serde(default)]
+    pub season: Option<u32>,
     /// judul bersih dari nama file
     pub stem: String,
 }
@@ -157,6 +161,8 @@ pub struct Settings {
     pub poster: bool,
     pub title_pref: TitlePref,
     pub theme: Theme,
+    /// API key TMDB milik pengguna (untuk drama Jepang); hanya disimpan di %APPDATA%
+    pub tmdb_key: String,
 }
 
 impl Default for Settings {
@@ -169,6 +175,7 @@ impl Default for Settings {
             poster: true,
             title_pref: TitlePref::Auto,
             theme: Theme::Dark,
+            tmdb_key: String::new(),
         }
     }
 }

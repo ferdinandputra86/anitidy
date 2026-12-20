@@ -41,6 +41,8 @@ lazy_rx!(nc_tag, r"(?i)\bNC(ED|OP)\b");
 lazy_rx!(nc_num, r"(?i)NC(?:ED|OP)\b[^\d]*?(\d{1,3})\b");
 lazy_rx!(ep_tail, r"(?i)(?:^|[\s\-_.])(\d{1,4})(?:v\d+)?(?:\s*END)?\s*$");
 lazy_rx!(year_find, r"(?:^|[^\d])((?:19[5-9]|20[0-4])\d)(?:[^\d]|$)");
+lazy_rx!(season_ep, r"(?i)(?:^|[\s\-_.\[(])S(\d{1,2})[ ._-]*E(\d{1,3})(?:v\d+)?(?:$|[\s\-_.\])])");
+lazy_rx!(ep_word, r"(?i)(?:^|[\s\-_.\[(])(?:EP|Episode)[ ._-]*(\d{1,4})(?:v\d+)?(?:$|[\s\-_.\])])");
 lazy_rx!(movie_word, r"(?i)\b(?:the\s+)?(?:movie|film|ova|special)\b");
 lazy_rx!(dash_runs, r"[-–—_:]+");
 lazy_rx!(canonical, r"^.+ \((?:19|20)\d{2}\)$");
@@ -75,6 +77,7 @@ pub fn clean_title(raw: &str) -> String {
 pub struct FileParse {
     pub kind: FileKind,
     pub episode: Option<u32>,
+    pub season: Option<u32>,
     pub stem: String,
 }
 
@@ -86,16 +89,26 @@ pub fn parse_file_name(file_name: &str) -> FileParse {
         let m = nc.get(0).unwrap();
         let kind = if nc[1].eq_ignore_ascii_case("ED") { FileKind::Nced } else { FileKind::Ncop };
         let episode = nc_num().captures(&base).and_then(|c| c[1].parse().ok());
-        return FileParse { kind, episode, stem: clean_title(&base[..m.start()]) };
+        return FileParse { kind, episode, season: None, stem: clean_title(&base[..m.start()]) };
+    }
+
+    // gaya rilis drama: "Judul.S02E03.1080p" atau "Judul EP03 720p"
+    if let Some(c) = season_ep().captures(&base) {
+        let start = c.get(0).unwrap().start();
+        return FileParse { kind: FileKind::Episode, episode: c[2].parse().ok(), season: c[1].parse().ok(), stem: clean_title(&base[..start]) };
+    }
+    if let Some(c) = ep_word().captures(&base) {
+        let start = c.get(0).unwrap().start();
+        return FileParse { kind: FileKind::Episode, episode: c[1].parse().ok(), season: None, stem: clean_title(&base[..start]) };
     }
 
     let bare = brackets_no_curly().replace_all(&base, " ");
     let bare = spaces1().replace_all(&bare, " ").trim().to_string();
     if let Some(c) = ep_tail().captures(&bare) {
         let start = c.get(0).unwrap().start();
-        return FileParse { kind: FileKind::Episode, episode: c[1].parse().ok(), stem: clean_title(&bare[..start]) };
+        return FileParse { kind: FileKind::Episode, episode: c[1].parse().ok(), season: None, stem: clean_title(&bare[..start]) };
     }
-    FileParse { kind: FileKind::Movie, episode: None, stem: clean_title(&bare) }
+    FileParse { kind: FileKind::Movie, episode: None, season: None, stem: clean_title(&bare) }
 }
 
 /// File video mentah sebelum diparse.
@@ -218,7 +231,7 @@ pub fn build_parsed_folder(name: &str, path: &str, videos: &[RawFile], junk: Vec
         .iter()
         .map(|f| {
             let p = parse_file_name(&f.name);
-            ParsedFile { path: f.path.clone(), name: f.name.clone(), size: f.size, kind: p.kind, episode: p.episode, stem: p.stem }
+            ParsedFile { path: f.path.clone(), name: f.name.clone(), size: f.size, kind: p.kind, episode: p.episode, season: p.season, stem: p.stem }
         })
         .collect();
     files.sort_by(|a, b| natural_cmp(&a.name, &b.name));
@@ -302,6 +315,15 @@ mod tests {
         let p = parse_file_name("[Kusonime] Tokyo Ghoul NCOP BD.mkv");
         assert_eq!((p.kind, p.episode, p.stem.as_str()), (FileKind::Ncop, None, "Tokyo Ghoul"));
         assert_eq!(parse_file_name("[Kusonime] Chainsaw Man Movie Reze-hen [1920×800] [B597F142].mkv").kind, FileKind::Movie);
+    }
+
+    #[test]
+    fn gaya_rilis_drama() {
+        let p = parse_file_name("Hanzawa.Naoki.S02E03.1080p.WEB-DL.mkv");
+        assert_eq!((p.season, p.episode, p.stem.as_str()), (Some(2), Some(3), "Hanzawa Naoki"));
+        let p = parse_file_name("Unnatural EP05 720p.mp4");
+        assert_eq!((p.kind, p.season, p.episode, p.stem.as_str()), (FileKind::Episode, None, Some(5), "Unnatural"));
+        assert_eq!(parse_file_name("Step 2.mkv").stem, "Step");
     }
 
     #[test]

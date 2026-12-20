@@ -228,6 +228,8 @@ export component AppWindow inherits Window {
     // ---- pengaturan
     in-out property <int> theme-mode: 0;
     in-out property <int> title-pref: 0;
+    in-out property <string> tmdb-key;
+    in-out property <int> rv-source: 0;
     in-out property <bool> opt-watch: true;
     in-out property <bool> opt-poster: true;
     in-out property <bool> opt-junk: false;
@@ -283,6 +285,7 @@ export component AppWindow inherits Window {
     callback palette-query(string);
     callback palette-run(string);
     callback replan();
+    callback source-changed();
 
     changed palette-open => {
         if (root.palette-open) {
@@ -743,6 +746,38 @@ export component AppWindow inherits Window {
                                 VerticalLayout {
                                     padding-top: 4px;
                                     padding-bottom: 4px;
+                                    SettingRow {
+                                        title: "API key TMDB (drama Jepang)";
+                                        hint: "Gratis di themoviedb.org. Disimpan hanya di komputer ini.";
+                                        Rectangle {
+                                            width: 300px;
+                                            height: 36px;
+                                            border-radius: 12px;
+                                            background: Theme.surface;
+                                            border-width: 1px;
+                                            border-color: Theme.line;
+                                            clip: true;
+                                            TextInput {
+                                                x: 12px;
+                                                width: parent.width - 24px;
+                                                text <=> root.tmdb-key;
+                                                input-type: InputType.password;
+                                                color: Theme.ink;
+                                                font-size: 13px;
+                                                vertical-alignment: center;
+                                                single-line: true;
+                                                edited => { root.settings-changed(); }
+                                            }
+                                            if root.tmdb-key == "": Text { x: 12px; text: "Tempel API key di sini"; color: Theme.muted; font-size: 13px; vertical-alignment: center; height: 100%; }
+                                        }
+                                    }
+                                    Text { text: "  This product uses the TMDB API but is not endorsed or certified by TMDB."; color: Theme.muted; font-size: 11px; height: 22px; }
+                                }
+                            }
+                            Card {
+                                VerticalLayout {
+                                    padding-top: 4px;
+                                    padding-bottom: 4px;
                                 SettingRow {
                                     title: "Segarkan ikon Explorer";
                                     hint: "Pakai bila ikon folder masih lama setelah F5. Taskbar hilang sebentar dan jendela Explorer tertutup.";
@@ -875,7 +910,10 @@ export component AppWindow inherits Window {
                                     background: Theme.danger.with-alpha(0.15);
                                     Text { text: root.review-error; color: Theme.danger; font-size: 13px; wrap: word-wrap; x: 14px; width: parent.width - 28px; vertical-alignment: center; }
                                 }
-                                Text { text: "Kandidat judul"; color: Theme.ink; font-size: 13px; font-weight: 700; }
+                                HorizontalLayout {
+                                    Text { text: "Kandidat judul"; color: Theme.ink; font-size: 13px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                                    Segmented { options: ["Otomatis", "Anime", "Drama"]; current <=> root.rv-source; picked(i) => { root.source-changed(); } }
+                                }
                                 for c[i] in root.cands: Rectangle {
                                     height: 52px;
                                     border-radius: 14px;
@@ -920,7 +958,7 @@ export component AppWindow inherits Window {
                                                 accepted => { root.do-search(self.text); }
                                             }
                                         }
-                                        if root.search-text == "": Text { x: 36px; text: "Cari judul lain di AniList…"; color: Theme.muted; font-size: 14px; vertical-alignment: center; height: 100%; }
+                                        if root.search-text == "": Text { x: 36px; text: "Cari judul lain…"; color: Theme.muted; font-size: 14px; vertical-alignment: center; height: 100%; }
                                     }
                                     Btn { text: "Cari"; clicked => { root.do-search(root.search-text); } }
                                 }

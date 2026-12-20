@@ -2,7 +2,7 @@
 
 use anitidy::matcher::{rank_candidates, MatchContext};
 use anitidy::posters::{self, Cover};
-use anitidy::service::{self, ApplyOptions};
+use anitidy::service::{self, ApplyOptions, Source};
 use anitidy::types::{AniMedia, Candidate, ParsedFolder, Plan, PlanOptions, RowKind, ScanResult, Settings, Theme, TitlePref};
 use anitidy::watcher::{self, WatchHandle};
 use anitidy::{scanner, store};
@@ -89,6 +89,14 @@ fn system_is_dark() -> bool {
         .output()
         .map(|o| !String::from_utf8_lossy(&o.stdout).contains("0x1"))
         .unwrap_or(true)
+}
+
+fn source_of(i: i32) -> Source {
+    match i {
+        1 => Source::Anime,
+        2 => Source::Drama,
+        _ => Source::Auto,
+    }
 }
 
 fn theme_index(t: Theme) -> i32 {
@@ -247,6 +255,7 @@ impl App {
         ui.set_opt_watch(s.watch);
         ui.set_opt_poster(s.poster);
         ui.set_opt_junk(s.delete_junk);
+        ui.set_tmdb_key(s.tmdb_key.clone().into());
         ui.set_dark(match s.theme {
             Theme::Dark => true,
             Theme::Light => false,
@@ -270,6 +279,7 @@ impl App {
         s.watch = ui.get_opt_watch();
         s.poster = ui.get_opt_poster();
         s.delete_junk = ui.get_opt_junk();
+        s.tmdb_key = ui.get_tmdb_key().trim().to_string();
         let s = store::save_settings(s);
         self.st.lock().unwrap().settings = s.clone();
         ui.set_dark(match s.theme {
@@ -358,6 +368,10 @@ impl App {
 
     // ---------- review
     fn open_review(&self, path: String) {
+        self.start_review(path, Source::Auto);
+    }
+
+    fn start_review(&self, path: String, source: Source) {
         let token = {
             let mut st = self.st.lock().unwrap();
             st.review = Review { token: st.review.token + 1, path: path.clone(), ..Default::default() };
@@ -368,6 +382,11 @@ impl App {
         let s = self.settings();
         self.ui_do(move |ui| {
             ui.set_review_open(true);
+            ui.set_rv_source(match source {
+                Source::Auto => 0,
+                Source::Anime => 1,
+                Source::Drama => 2,
+            });
             ui.set_review_loading(true);
             ui.set_review_has_plan(false);
             ui.set_review_error("".into());
@@ -381,15 +400,20 @@ impl App {
             ui.set_reasons("".into());
             ui.set_tree(ModelRc::default());
             ui.set_conflicts(ModelRc::default());
+            ui.set_steps_info("".into());
             ui.set_search_text("".into());
             ui.set_rv_poster(s.poster);
             ui.set_rv_junk(s.delete_junk);
         });
         let app = self.clone();
-        thread::spawn(move || match service::analyze(&path) {
+        thread::spawn(move || match service::analyze(&path, source) {
             Ok(a) => {
                 let pick = if a.auto && !a.candidates.is_empty() { Some(0) } else { None };
-                let hint = if pick.is_none() { "Belum cukup yakin. Pilih salah satu kandidat atau cari judul lain.".to_string() } else { String::new() };
+                let hint = match (&a.warning, pick) {
+                    (Some(w), _) => w.clone(),
+                    (None, None) => "Belum cukup yakin. Pilih salah satu kandidat atau cari judul lain.".to_string(),
+                    _ => String::new(),
+                };
                 {
                     let mut st = app.st.lock().unwrap();
                     if st.review.token != token {
@@ -557,9 +581,17 @@ impl App {
             (st.review.token, st.review.folder.clone())
         };
         let Some(folder) = folder else { return };
-        self.ui_do(|ui| ui.set_review_error("Mencari…".into()));
         let app = self.clone();
-        thread::spawn(move || match service::search(&text) {
+        self.ui_do(move |ui| {
+            ui.set_review_error("Mencari…".into());
+            let source = source_of(ui.get_rv_source());
+            app.run_search(token, folder, text, source);
+        });
+    }
+
+    fn run_search(&self, token: u64, folder: ParsedFolder, text: String, source: Source) {
+        let app = self.clone();
+        thread::spawn(move || match service::search(&text, source, folder.movie_like) {
             Ok(found) => {
                 let ctx = MatchContext { current_year: 2100 };
                 let mut f = folder;
@@ -793,6 +825,16 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_palette_run(move |id| {
             if let Some(ui) = weak.upgrade() {
                 a.palette_run(id.to_string(), &ui);
+            }
+        });
+        ui.on_source_changed({
+            let a = app.clone();
+            let weak = ui.as_weak();
+            move || {
+                if let Some(ui) = weak.upgrade() {
+                    let path = a.st.lock().unwrap().review.path.clone();
+                    a.start_review(path, source_of(ui.get_rv_source()));
+                }
             }
         });
         let a = app.clone();
